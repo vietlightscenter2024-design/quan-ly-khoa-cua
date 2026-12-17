@@ -1,63 +1,25 @@
 
 <!DOCTYPE html>
-<html>
+<html lang="vi">
 <head>
-  <base target="_top">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hệ thống mở khóa cửa</title>
   <style>
     * { box-sizing: border-box; }
-    body {
-      font-family: Arial, sans-serif;
-      background: #f1f4f8;
-      margin: 0;
-      padding: 20px;
-    }
-    .card {
-      max-width: 430px;
-      margin: 25px auto;
-      background: white;
-      padding: 24px;
-      border-radius: 16px;
-      box-shadow: 0 3px 15px #0001;
-    }
+    body { font-family: Arial, sans-serif; background: #f1f4f8; margin: 0; padding: 20px; }
+    .card { max-width: 430px; margin: 25px auto; background: white; padding: 24px; border-radius: 16px; box-shadow: 0 3px 15px #0001; }
     h2 { text-align: center; color: #174c85; }
-    input, textarea, button {
-      width: 100%;
-      padding: 14px;
-      margin-top: 12px;
-      border-radius: 8px;
-      font-size: 16px;
-    }
-    input, textarea {
-      border: 1px solid #ccd3dd;
-    }
+    input, textarea, button { width: 100%; padding: 14px; margin-top: 12px; border-radius: 8px; font-size: 16px; }
+    input, textarea { border: 1px solid #ccd3dd; }
     textarea { min-height: 100px; }
-    button {
-      border: 0;
-      background: #168447;
-      color: white;
-      font-weight: bold;
-      cursor: pointer;
-    }
+    button { border: 0; background: #168447; color: white; font-weight: bold; cursor: pointer; }
     button:disabled { opacity: .5; }
     .secondary { background: #426b9b; }
     .hidden { display: none; }
-    .info {
-      background: #edf4fc;
-      padding: 12px;
-      border-radius: 8px;
-      margin-top: 12px;
-    }
-    #message {
-      text-align: center;
-      margin-top: 15px;
-      font-weight: bold;
-    }
-    .small {
-      text-align: center;
-      font-size: 13px;
-      color: #777;
-    }
+    .info { background: #edf4fc; padding: 12px; border-radius: 8px; margin-top: 12px; }
+    #message { text-align: center; margin-top: 15px; font-weight: bold; }
+    .small { text-align: center; font-size: 13px; color: #777; }
   </style>
 </head>
 <body>
@@ -65,14 +27,12 @@
 <div class="card">
   <h2>HỆ THỐNG MỞ KHÓA</h2>
 
-  <div class="info">
-    <b>Cửa đang truy cập:</b>
-    <span id="doorName"></span>
-  </div>
+  <div class="info"><b>Cửa đang truy cập:</b> <span id="doorName"></span></div>
 
   <div id="loginArea">
     <h3>Đăng nhập</h3>
-    <input id="email" type="email" placeholder="Email đăng ký">
+    <input id="loginName" placeholder="Họ và tên">
+    <input id="cccd" inputmode="numeric" maxlength="12" placeholder="Số căn cước công dân (12 số)">
     <input id="password" type="password" placeholder="Mật khẩu">
     <button onclick="login()">ĐĂNG NHẬP</button>
     <button class="secondary" onclick="showRegister()">ĐĂNG KÝ TÀI KHOẢN</button>
@@ -81,7 +41,7 @@
   <div id="registerArea" class="hidden">
     <h3>Đăng ký tài khoản</h3>
     <input id="regName" placeholder="Họ và tên">
-    <input id="regEmail" type="email" placeholder="Email">
+    <input id="regCccd" inputmode="numeric" maxlength="12" placeholder="Số căn cước công dân (12 số)">
     <input id="regPassword" type="password" placeholder="Mật khẩu (ít nhất 8 ký tự)">
     <button onclick="register()">ĐĂNG KÝ</button>
     <button class="secondary" onclick="showLogin()">QUAY LẠI</button>
@@ -91,16 +51,11 @@
     <h3>Thông tin người mở</h3>
     <div class="info">
       <b>Họ tên:</b> <span id="userName"></span><br>
-      <b>Email:</b> <span id="userEmail"></span>
+      <b>CCCD:</b> <span id="userCccd"></span>
     </div>
-
     <h3>Nội dung mở cửa</h3>
-    <textarea id="reason" placeholder="Nhập lý do mở cửa..."></textarea>
-
-    <button id="unlockButton" onclick="unlockDoor()">
-      MỞ KHÓA
-    </button>
-
+    <textarea id="reason" maxlength="500" placeholder="Bắt buộc: ghi rõ mở cửa để làm gì (ít nhất 5 ký tự)" oninput="checkReason()"></textarea>
+    <button id="unlockButton" onclick="unlockDoor()" disabled>MỞ KHÓA</button>
     <button class="secondary" onclick="logout()">ĐĂNG XUẤT</button>
   </div>
 
@@ -109,136 +64,100 @@
 </div>
 
 <script>
-const DOOR = <?= JSON.stringify(door) ?>;
+// Link /exec của Apps Script
+const API = 'https://script.google.com/macros/s/AKfycbx-Kkt7BDVsOZPfNZYer3N5e4hfPFqEoA4wbXBenSrZJy4fb7agse0S9lCFNh5EWj7e/exec';
+const DOOR = new URLSearchParams(location.search).get('door') || 'C1';
 
-let sessionToken = sessionStorage.getItem('doorSession') || '';
+let sessionToken = '';
 let currentUser = null;
 
-document.getElementById('doorName').textContent =
+const $ = id => document.getElementById(id);
+const val = id => $(id).value.trim();
+
+$('doorName').textContent =
   DOOR === 'C1' ? 'Cửa số 1' :
   DOOR === 'C2' ? 'Cửa số 2' : 'Không xác định';
 
 function message(text, color) {
-  const el = document.getElementById('message');
-  el.textContent = text;
-  el.style.color = color || '#174c85';
+  $('message').textContent = text;
+  $('message').style.color = color || '#174c85';
 }
 
-function showLogin() {
-  document.getElementById('loginArea').classList.remove('hidden');
-  document.getElementById('registerArea').classList.add('hidden');
-  document.getElementById('unlockArea').classList.add('hidden');
+const fail = () => message('Không kết nối được máy chủ.', 'red');
+
+async function api(data) {
+  const r = await fetch(API, {method: 'POST', body: JSON.stringify(data)});
+  return r.json();
 }
 
-function showRegister() {
-  document.getElementById('loginArea').classList.add('hidden');
-  document.getElementById('registerArea').classList.remove('hidden');
-  document.getElementById('unlockArea').classList.add('hidden');
+function show(area) {
+  ['loginArea', 'registerArea', 'unlockArea'].forEach(id =>
+    $(id).classList.toggle('hidden', id !== area));
+}
+// Chi cho bam MO KHOA khi da ghi noi dung
+function checkReason() {
+  $('unlockButton').disabled = val('reason').length < 5;
 }
 
-function showUnlock(user) {
-  currentUser = user;
-  document.getElementById('loginArea').classList.add('hidden');
-  document.getElementById('registerArea').classList.add('hidden');
-  document.getElementById('unlockArea').classList.remove('hidden');
+function showLogin() { show('loginArea'); message(''); }
+function showRegister() { show('registerArea'); message(''); }
 
-  document.getElementById('userName').textContent = user.name;
-  document.getElementById('userEmail').textContent = user.email;
-  message('');
-}
-
-function register() {
-  const name = document.getElementById('regName').value;
-  const email = document.getElementById('regEmail').value;
-  const password = document.getElementById('regPassword').value;
+async function register() {
+  const name = val('regName');
+  const cccd = val('regCccd');
+  if (!/^\d{12}$/.test(cccd)) return message('Số CCCD phải đủ 12 chữ số.', 'red');
 
   message('Đang đăng ký...');
-
-  google.script.run
-    .withSuccessHandler(res => {
-      message(res.message, res.ok ? 'green' : 'red');
-      if (res.ok) showLogin();
-    })
-    .withFailureHandler(err => message(err.message, 'red'))
-    .registerUser(name, email, password);
+  try {
+    // Trường "email" được dùng để gửi số CCCD
+    const res = await api({action: 'register', name, email: cccd, password: $('regPassword').value});
+    if (res.ok) showLogin();
+    message(res.message, res.ok ? 'green' : 'red');
+  } catch (e) { fail(); }
 }
 
-function login() {
-  const email = document.getElementById('email').value;
-  const password = document.getElementById('password').value;
-
+async function login() {
+  if (!val('loginName')) return message('Vui lòng nhập họ và tên.', 'red');
   message('Đang xác thực...');
-
-  google.script.run
-    .withSuccessHandler(res => {
-      if (!res.ok) {
-        message(res.message, 'red');
-        return;
-      }
-
-      sessionToken = res.token;
-      sessionStorage.setItem('doorSession', sessionToken);
-
-      showUnlock({
-        name: res.name,
-        email: res.email
-      });
-    })
-    .withFailureHandler(err => message(err.message, 'red'))
-    .loginUser(email, password);
+  try {
+    const res = await api({action: 'login', name: val('loginName'), email: val('cccd'), password: $('password').value});
+    if (!res.ok) return message(res.message, 'red');
+    sessionToken = res.token;
+    currentUser = {name: res.name, cccd: res.email};
+    $('userName').textContent = currentUser.name;
+    $('userCccd').textContent = currentUser.cccd;
+    $('password').value = '';
+    show('unlockArea');
+    message('');
+  } catch (e) { fail(); }
 }
 
-function unlockDoor() {
-  if (!currentUser || !sessionToken) {
-    message('Vui lòng đăng nhập.', 'red');
-    return;
-  }
+async function unlockDoor() {
+  if (!currentUser) return message('Vui lòng đăng nhập.', 'red');
+  const reason = val('reason');
+  if (reason.length < 5) return message('Vui lòng ghi rõ mở cửa để làm gì.', 'red');
 
-  const reason = document.getElementById('reason').value.trim();
-
-  if (!reason) {
-    message('Vui lòng nhập nội dung mở cửa.', 'red');
-    return;
-  }
-
-  const btn = document.getElementById('unlockButton');
-  btn.disabled = true;
+  $('unlockButton').disabled = true;
   message('Đang gửi yêu cầu...');
-
-  google.script.run
-    .withSuccessHandler(res => {
-      btn.disabled = false;
-
-      if (!res.ok) {
-        message(res.message, 'red');
-        return;
-      }
-
-      message(
-        'Đã gửi yêu cầu. Đang chờ ESP32 thực hiện.',
-        'green'
-      );
-
-      document.getElementById('reason').value = '';
-    })
-    .withFailureHandler(err => {
-      btn.disabled = false;
-      message(err.message, 'red');
-    })
-    .requestUnlock(sessionToken, DOOR, reason);
+  try {
+    const res = await api({action: 'unlock', token: sessionToken, door: DOOR, reason});
+    if (!res.ok) return message(res.message, 'red');
+    $('reason').value = '';
+    message('Đã gửi yêu cầu. Đang chờ ESP32 thực hiện.', 'green');
+  } catch (e) { fail(); }
+  finally { checkReason(); }
 }
 
 function logout() {
-  const oldToken = sessionToken;
-
+  api({action: 'logout', token: sessionToken}).catch(() => {});
   sessionToken = '';
   currentUser = null;
-  sessionStorage.removeItem('doorSession');
-
-  google.script.run.logoutUser(oldToken);
+  $('reason').value = '';
+  checkReason();
   showLogin();
   message('Đã đăng xuất.');
 }
 </script>
 </body>
 </html>
+
